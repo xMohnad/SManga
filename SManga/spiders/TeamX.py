@@ -1,8 +1,6 @@
-from typing import List, Optional
-
 from scrapy.http.response import Response
 
-from SManga.themes import BaseSpider
+from SManga.themes.base_spider import BaseSpider
 
 
 class TeamxSpider(BaseSpider):
@@ -24,14 +22,12 @@ class TeamxSpider(BaseSpider):
         chapter_title = f"الفصل {chapter_number}"
         return (
             f"{chapter_title} - {headingb}"
-            if headingb
-            and headingb != chapter_number
-            and headingb != f"الفصل رقم {chapter_number}"
+            if headingb and headingb != chapter_number and headingb != f"الفصل رقم {chapter_number}"
             else chapter_title
         )
 
     def parse_chapter_image(self, response: Response):
-        image = response.css("div.page-break img")
+        image = response.css("div.page-break canvas[data-src], div.page-break img[src]")
         return [self.image_from_element(img).strip() for img in image] if image else []  # pyright: ignore
 
     # details data
@@ -43,19 +39,17 @@ class TeamxSpider(BaseSpider):
     def extract_cover(self, response: Response):
         return self.image_from_element(response.css("img.shadow-sm"))
 
-    def extract_description(self, response: Response) -> Optional[str]:
-        description = response.css(
-            "div.whitebox.shadow-sm div.review-content p::text"
-        ).get()
+    def extract_description(self, response: Response) -> str | None:
+        description = response.css("div.whitebox.shadow-sm div.review-content p::text").get()
         return description.strip() if description else "الوصف غير متوفر"
 
-    def extract_genre(self, response: Response) -> List[str]:
+    def extract_genres(self, response: Response) -> list[str]:
         genres = response.css("div.review-author-info a.subtitle::text").getall()
         return [genre.strip() for genre in genres if genre.strip()]
 
     def extract_author(self, response: Response) -> str | None:
         author = response.css("div:nth-child(10) small:nth-child(2) a::text").get()
-        return author.strip() if author else None
+        return author.strip() if author and not author == "غير معروف" else None
 
-    def extract_artist(self, _: Response) -> None:
+    def extract_artist(self, response: Response) -> None:
         return None
