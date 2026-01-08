@@ -1,1 +1,1 @@
-from .madara import Madara
+from SManga.themes.madara.madara import Madara
