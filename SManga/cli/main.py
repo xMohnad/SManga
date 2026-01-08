@@ -26,9 +26,7 @@ def validate_link(link: Optional[str]) -> str:
 
 @app.command()
 def crawl(
-    link: Optional[str] = typer.Argument(
-        None, help="The link to scrape.", show_default=False
-    ),
+    link: Optional[str] = typer.Argument(None, help="The link to scrape.", show_default=False),
     file: Optional[Path] = typer.Option(
         None,
         "-f",
@@ -51,22 +49,14 @@ def crawl(
         writable=True,
         exists=True,
     ),
-    overwrite: bool = typer.Option(
-        False, "-o", "--overwrite", help="Overwrite existing file if it exists."
-    ),
-    recent: bool = typer.Option(
-        False, "-r", "--recent", help="Display the most recent chapters saved."
-    ),
-    spider: Optional[str] = typer.Option(
-        None, "-s", "--spider", help="Spider name (optional)."
-    ),
-    user_agent: Optional[str] = typer.Option(
-        None, "-u", "--User-Agent", help="Custom User-Agent for scraping."
-    ),
+    overwrite: bool = typer.Option(False, "-o", "--overwrite", help="Overwrite existing file if it exists."),
+    recent: bool = typer.Option(False, "-r", "--recent", help="Display the most recent chapters saved."),
+    spider: Optional[str] = typer.Option(None, "-s", "--spider", help="Spider name (optional)."),
+    user_agent: Optional[str] = typer.Option(None, "-u", "--User-Agent", help="Custom User-Agent for scraping."),
 ):
     """Crawl a specific manga site to scrape chapter data."""
     if recent:
-        last_chapter: Optional[LastChapter] = MangaBrowser().run()
+        last_chapter: LastChapter | None = MangaBrowser().run()
         if not last_chapter:
             return
 
