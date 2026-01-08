@@ -1,6 +1,7 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
-from typing import Dict, List
 
 from .models import LastChapter
 
@@ -26,12 +27,12 @@ class BaseManager:
         self.data_directory.mkdir(parents=True, exist_ok=True)
         self.data = self._load_data()
 
-    def get_all_entries(self) -> List[Dict]:
+    def get_all_entries(self) -> list[dict[str, str]]:
         """
         Retrieves all entries from the JSON file.
 
         Returns:
-            List[Dict]: A list of all entries.
+            list[dict]: A list of all entries.
         """
         return self.data
 
@@ -66,12 +67,12 @@ class BaseManager:
             self.data.append(updated_manga.asdict)
         self._save_data()
 
-    def _load_data(self) -> List[Dict]:
+    def _load_data(self) -> list[dict[str, str]]:
         """
         Loads the data from the JSON file.
 
         Returns:
-            List[Dict]: A list of entries from the JSON file. Returns an empty list if the file doesn't exist.
+            list[dict]: A list of entries from the JSON file. Returns an empty list if the file doesn't exist.
         """
         if self.json_file.exists():
             with open(self.json_file, "r", encoding="utf-8") as file:
@@ -89,7 +90,7 @@ class BaseManager:
 class LastChapterManager(BaseManager):
     """Manages the addition, updating, and retrieval of last chapter data."""
 
-    def __init__(self, trash_manager=None):
+    def __init__(self, trash_manager: TrashManager | None = None):
         super().__init__(json_filename="last_chapters.json")
         self.trash_manager = trash_manager or TrashManager(self)
 
@@ -108,7 +109,7 @@ class LastChapterManager(BaseManager):
 class TrashManager(BaseManager):
     """Manages the trash for deleted last chapter entries."""
 
-    def __init__(self, last_chapter_manager=None):
+    def __init__(self, last_chapter_manager: LastChapterManager | None = None):
         super().__init__(json_filename="trash.json")
         self.last_chapter_manager = last_chapter_manager or LastChapterManager(self)
 
