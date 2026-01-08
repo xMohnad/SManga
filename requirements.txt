@@ -1,5 +1,0 @@
-scrapy>=2.11.2
-pycryptodome>=3.20.0
-typer
-rich
-textual

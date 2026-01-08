@@ -1,0 +1,32 @@
+[project]
+name = "SManga"
+version = "0.5.0"
+description = "A CLI tool for scraping manga chapters using Scrapy"
+readme = "README.md"
+authors = [{ name = "xMohnad" }]
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["scrapy>=2.14.0", "textual>=7.0.1", "typer>=0.21.1"]
+
+classifiers = [
+  "Environment :: Console",
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
+
+[project.scripts]
+smanga = "SManga.cli.main:app"
+
+
+[tool.uv]
+package = true
+
+[tool.pyright]
+reportUnusedCallResult = false
+typeCheckingMode = "strict"
+
+
+[tool.ruff]
+line-length = 120
