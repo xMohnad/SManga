@@ -1,1 +1,1 @@
-from .mangathemesia import MangaThemesiaSpider
+from SManga.themes.mangathemesia.mangathemesia import MangaThemesiaSpider

@@ -1,12 +1,13 @@
 import base64
 import json
-from typing import Any, Dict, Generator, List, Optional
+from collections.abc import Generator
+from typing import Any
 
 from scrapy import Request
 from scrapy.http.response import Response
 
 from SManga.items import MangaDetails
-from SManga.themes import BaseSpider
+from SManga.themes.base_spider import BaseSpider
 
 
 class MangaThemesiaSpider(BaseSpider):
@@ -38,7 +39,7 @@ class MangaThemesiaSpider(BaseSpider):
         title = response.css(self.title_selector).get()
         return title.split("–")[-1].strip() if title else "UnknownChapter"
 
-    def extract_home_url(self, response: Response) -> Optional[str]:
+    def extract_home_url(self, response: Response) -> str | None:
         """
         Extracts the manga's home page URL from the response.
 
@@ -46,11 +47,11 @@ class MangaThemesiaSpider(BaseSpider):
             response (Response): The response object containing the page content.
 
         Returns:
-            Optional[str]: The URL of the manga's home page, or None if not found.
+            str|None: The URL of the manga's home page, or None if not found.
         """
         return response.css(self.home_page_selector).get()
 
-    def extract_next_page_url(self, response: Response) -> Optional[str]:
+    def extract_next_page_url(self, response: Response) -> str | None:
         """
         Extracts the URL of the next chapter page from the response.
 
@@ -58,7 +59,7 @@ class MangaThemesiaSpider(BaseSpider):
             response (Response): The response object containing the page content.
 
         Returns:
-            Optional[str]: The URL of the next chapter page, or None if not found.
+            str|None: The URL of the next chapter page, or None if not found.
         """
         script_content = self.get_script_content(response)
         if not script_content:
@@ -66,7 +67,7 @@ class MangaThemesiaSpider(BaseSpider):
         ts_reader = self.parse_script_content(script_content)
         return ts_reader.get("nextUrl")
 
-    def parse_chapter_image(self, response: Response) -> List[str]:
+    def parse_chapter_image(self, response: Response) -> list[str]:
         """
         Extracts the list of image URLs for the current chapter.
 
@@ -74,7 +75,7 @@ class MangaThemesiaSpider(BaseSpider):
             response (Response): The response object containing the page content.
 
         Returns:
-            List[str]: A list of image URLs for the chapter.
+            list[str]: A list of image URLs for the chapter.
         """
         script_content = self.get_script_content(response)
         if not script_content:
@@ -82,26 +83,22 @@ class MangaThemesiaSpider(BaseSpider):
         ts_reader = self.parse_script_content(script_content)
         return self.get_chapter(ts_reader)
 
-    def get_chapter(self, ts_reader: Dict[str, Any]) -> List[str]:
+    def get_chapter(self, ts_reader: dict[str, Any]) -> list[str]:
         """
         Extracts the list of image URLs from the ts_reader data.
 
         Args:
-            ts_reader (Dict[str, Any]): The parsed ts_reader data.
+            ts_reader (dict[str, Any]): The parsed ts_reader data.
 
         Returns:
-            List[str]: A list of image URLs for the chapter.
+            list[str]: A list of image URLs for the chapter.
         """
         return ts_reader.get("sources", [{}])[0].get("images", [])
 
     # Manga Details Selectors
-    series_details_selector: str = (
-        "div.bigcontent, div.animefull, div.main-info, div.postbody"
-    )
+    series_details_selector: str = "div.bigcontent, div.animefull, div.main-info, div.postbody"
     series_cover_selector: str = ".infomanga > div[itemprop=image] img, .thumb img"
-    series_manga_name_selector: str = (
-        "h1.entry-title, .ts-breadcrumb li:last-child span, h1[itemprop=headline]"
-    )
+    series_manga_name_selector: str = "h1.entry-title, .ts-breadcrumb li:last-child span, h1[itemprop=headline]"
     series_author_selector: str = (
         ".infotable tr:contains(Author) td:last-child, "
         ".tsinfo .imptdt:contains(Author) i, "
@@ -119,9 +116,7 @@ class MangaThemesiaSpider(BaseSpider):
         ".alternative, .wd-full:contains(alt) span, .alter, .seriestualt, "
         ".infotable tr:contains(Alternative) td:last-child"
     )
-    series_genre_selector: str = (
-        "div.gnr a, .mgen a, .seriestugenre a, span:contains(genre)"
-    )
+    series_genre_selector: str = "div.gnr a, .mgen a, .seriestugenre a, span:contains(genre)"
     series_type_selector: str = (
         ".infotable tr:contains(type) td:last-child, "
         ".tsinfo .imptdt:contains(type) i, "
@@ -133,9 +128,7 @@ class MangaThemesiaSpider(BaseSpider):
 
     alt_name_prefix: str = "Alternative Names: "
 
-    def get_details_and_retry(
-        self, response: Response
-    ) -> Generator[Request, None, None]:
+    def get_details_and_retry(self, response: Response) -> Generator[Request, None, None]:
         """
         Extracts manga details and retries scraping the original page.
 
@@ -149,17 +142,14 @@ class MangaThemesiaSpider(BaseSpider):
         item = MangaDetails()
         item["source"] = self.name
 
-        # pyright: ignore
         if details:
             # Extract manga name
-            item["manganame"] = self.clean_text(
+            item["title"] = self.clean_text(
                 details.css(self.series_manga_name_selector)  # pyright: ignore
             )
 
             # Extract cover image
-            item["cover"] = self.image_from_element(
-                response.css(self.series_cover_selector)
-            )
+            item["cover"] = self.image_from_element(response.css(self.series_cover_selector))
 
             # Extract description and alt names
             description = self.clean_text(
@@ -171,9 +161,7 @@ class MangaThemesiaSpider(BaseSpider):
                 include_all=True,
             )
             if alt_name:
-                description = (
-                    f"{description}\n\n{self.alt_name_prefix}{alt_name}".strip()
-                )
+                description = f"{description}\n\n{self.alt_name_prefix}{alt_name}".strip()
 
             # Extract genres and series type
             genres = self.clean_text(
@@ -191,11 +179,7 @@ class MangaThemesiaSpider(BaseSpider):
                     genres.extend(series_type)
 
             # Capitalize genres and handle None case
-            item["genre"] = (
-                [genre.capitalize() for genre in genres if genre]
-                if isinstance(genres, list)
-                else []
-            )
+            item["genres"] = [genre.capitalize() for genre in genres if genre] if isinstance(genres, list) else []
 
             # Extract author and artist
             item["author"] = self.clean_text(details.css(self.series_author_selector))  # pyright: ignore
@@ -211,7 +195,7 @@ class MangaThemesiaSpider(BaseSpider):
                 dont_filter=True,
             )
 
-    def get_script_content(self, response: Response) -> Optional[str]:
+    def get_script_content(self, response: Response) -> str | None:
         """
         Extracts the script content from the response.
 
@@ -219,14 +203,11 @@ class MangaThemesiaSpider(BaseSpider):
             response (Response): The response object containing the page content.
 
         Returns:
-            Optional[str]: The script content, or None if not found.
+            str|None: The script content, or None if not found.
         """
-        return (
-            response.xpath(self.script_xpath).get()
-            or response.xpath(self.script_base64_xpath).get()
-        )
+        return response.xpath(self.script_xpath).get() or response.xpath(self.script_base64_xpath).get()
 
-    def parse_script_content(self, script_content: str) -> Dict[str, Any]:
+    def parse_script_content(self, script_content: str) -> dict[str, Any]:
         """
         Parses the script content to extract ts_reader data.
 
@@ -234,7 +215,7 @@ class MangaThemesiaSpider(BaseSpider):
             script_content (str): The script content containing ts_reader data.
 
         Returns:
-            Dict[str, Any]: The parsed ts_reader data.
+            dict[str, Any]: The parsed ts_reader data.
 
         Raises:
             ValueError: If the script content cannot be parsed.
