@@ -82,7 +82,7 @@ class Manga(LastChapter):
 
     def formatted_text(self) -> str:
         """Return formatted text for display."""
-        return f"[{self.site}] {self.name}"
+        return f"\\[{self.site}] {self.name}"
 
     def formatted_highlight(self) -> Text:
         """Return formatted text with highlighting."""
