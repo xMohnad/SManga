@@ -12,10 +12,6 @@ BOT_NAME = "SManga"
 SPIDER_MODULES = ["SManga.spiders"]
 NEWSPIDER_MODULE = "SManga.spiders"
 
-ITEM_PIPELINES = {
-    'SManga.pipelines.CustomJsonFeed': 300,
-}
-
 # Crawl responsibly by identifying yourself (and your website) on the user-agent
 # USER_AGENT = None
 
@@ -34,7 +30,7 @@ ROBOTSTXT_OBEY = False
 # CONCURRENT_REQUESTS_PER_IP = 16
 
 # Disable cookies (enabled by default)
-# COOKIES_ENABLED = False
+COOKIES_ENABLED = True
 
 # Disable Telnet Console (enabled by default)
 # TELNETCONSOLE_ENABLED = False
@@ -70,9 +66,9 @@ ROBOTSTXT_OBEY = False
 
 # Configure item pipelines
 # See https://docs.scrapy.org/en/latest/topics/item-pipeline.html
-# ITEM_PIPELINES = {
-#    "SManga.pipelines.SmangaPipeline": 300,
-# }
+ITEM_PIPELINES = {
+    "SManga.pipelines.SMangaPipeline": 300,
+}
 
 # Enable and configure the AutoThrottle extension (disabled by default)
 # See https://docs.scrapy.org/en/latest/topics/autothrottle.html

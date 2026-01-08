@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 from rich import print
 from scrapy.crawler import CrawlerProcess
@@ -10,10 +13,10 @@ from scrapy.spiderloader import SpiderLoader
 from scrapy.utils.project import get_project_settings
 
 from SManga.core.processor import LastChapterManager
-from SManga.pipelines import CustomJsonFeed
 
-# Constants
-SUPPORTED_FORMATS = ["json", "jsonlines", "jl", "xml", "pickle", "marshal"]
+if TYPE_CHECKING:
+    from SManga.pipelines import SMangaPipeline
+    from SManga.themes.base_spider import BaseSpider
 
 
 # Helper Function
@@ -27,45 +30,34 @@ def change_dir():
 class SManga:
     def __init__(
         self,
-        url: Optional[str] = None,
-        dest_path: Optional[Path] = None,
-        file_name: Optional[Path] = None,
+        url: str | None = None,
+        dest_path: Path | None = None,
+        file_name: Path | None = None,
         overwrite: bool = False,
-        user_agent: Optional[str] = None,
+        user_agent: str | None = None,
     ) -> None:
         """Initializes the SManga class with the given parameters."""
-        self.url = url
-        self.dest_path = dest_path or Path.cwd()
-        self.file_name = file_name
-        self.overwrite = overwrite
-        self.file_format = self._validate_file_format(file_name)
+        self.url: str | None = url
+        self.dest_path: Path = dest_path or Path.cwd()
+        self.file_name: Path | None = file_name
+        self.overwrite: bool = overwrite
 
         change_dir()
         # Prepare process settings and spider loader
-        self.process_settings = self._prepare_settings(
-            file_name, self.file_format, overwrite, user_agent, self.dest_path
-        )
-        self.spider_loader = SpiderLoader.from_settings(self.process_settings)
-        self.list_spiders = self.spider_loader.list()
-        self.spider_name: Optional[str] = None
-        self.custom_json_feed: Optional[CustomJsonFeed] = None
-
-    # Validation Methods
-    def _validate_file_format(self, file_name: Optional[Path]) -> str:
-        """Validates the file format based on the extension."""
-        file_format = str(file_name).rsplit(".", 1)[-1].lower() if file_name else "json"
-        if file_format not in SUPPORTED_FORMATS:
-            raise TypeError(
-                f"Unsupported file format: {file_format}. "
-                f"Please use one of the supported formats: {', '.join(SUPPORTED_FORMATS)}."
-            )
-        return file_format
+        self.process_settings: Settings = self._prepare_settings(user_agent)
+        self.spider_loader: SpiderLoader = SpiderLoader.from_settings(self.process_settings)
+        self.list_spiders: list[str] = self.spider_loader.list()
+        self.spider_name: str | None = None
+        self.json_feed: SMangaPipeline
 
     def _is_valid_url(self, base_url: str) -> bool:
         """Checks if the provided URL starts with the given base URL."""
-        return self.url.startswith(base_url) if self.url else False
 
-    def _validate_spider(self, spider_name: Optional[str]) -> str:
+        if not self.url:
+            return False
+        return urlparse(self.url).netloc.endswith(urlparse(base_url).netloc)
+
+    def _validate_spider(self, spider_name: str | None) -> str:
         """Validates the spider name and URL."""
         if not self.url:
             raise ValueError("Error: Missing argument 'URL'.")
@@ -80,31 +72,9 @@ class SManga:
         return spider_name
 
     # Settings Preparation
-    def _prepare_settings(
-        self,
-        file_name: Optional[str | Path],
-        file_format: str,
-        overwrite: bool,
-        user_agent: Optional[str],
-        dest_path: Path,
-    ) -> Settings:
+    def _prepare_settings(self, user_agent: str | None) -> Settings:
         """Prepares settings for the crawling process."""
         settings_dict = {**get_project_settings()}
-
-        if file_name:
-            final_file_path = dest_path / file_name
-            settings_dict["FEEDS"] = {
-                str(final_file_path): {
-                    "format": file_format,
-                    "overwrite": overwrite,
-                }
-            }
-        else:
-            settings_dict["JSON_FEEDS"] = {
-                "overwrite": overwrite,
-                "file_name": file_name,
-                "dest_path": str(dest_path),
-            }
 
         if user_agent:
             settings_dict["USER_AGENT"] = user_agent
@@ -117,13 +87,11 @@ class SManga:
         print("[magenta]Available spiders: ")
         for spider_name in self.list_spiders:
             spider_cls: BaseSpider = self.spider_loader.load(spider_name)  # pyright: ignore
-            print(
-                f" - [cyan]{spider_name.capitalize():<15}[/] "
-                f"[green]{spider_cls.language.capitalize():<5}[/] "
-                f"{spider_cls.base_url}"
-            )
+            print(f" - [cyan]{spider_name.capitalize():<15}[/] ")
+            print(f"[green]{spider_cls.language.capitalize():<5}[/] ")
+            print(spider_cls.base_url)
 
-    def find_spider_by_base_url(self) -> Optional[str]:
+    def find_spider_by_base_url(self) -> str | None:
         """Finds a spider that matches the base URL of the provided URL."""
         for spider_name in self.list_spiders:
             spider_cls: BaseSpider = self.spider_loader.load(spider_name)  # pyright: ignore
@@ -131,7 +99,7 @@ class SManga:
                 return spider_name
         return None
 
-    def start(self, spider_name: Optional[str] = None) -> None:
+    def start(self, spider_name: str | None = None) -> None:
         """Starts the crawling process using the appropriate spider."""
         self.spider_name = self._validate_spider(spider_name)
 
@@ -140,11 +108,9 @@ class SManga:
         process.crawl(self.spider_name, url=self.url, smanga=self)
         process.start()
 
-        if self.custom_json_feed is not None and hasattr(
-            self.custom_json_feed, "last_chapter_data"
-        ):
+        if hasattr(self, "json_feed") and hasattr(self.json_feed, "last_chapter"):
             manager = LastChapterManager()
-            manager.add_or_update_entry(self.custom_json_feed.last_chapter_data)
+            manager.add_or_update_entry(self.json_feed.last_chapter)
 
 
 # Example usage:
