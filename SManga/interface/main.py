@@ -6,10 +6,12 @@ It displays a list of manga entries and allows the user to select one.
 The selected manga entry is returned upon exiting the application.
 """
 
+from __future__ import annotations
+
 import re
 import uuid
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Generator, List, Optional, Text, Union
+from typing import Any, Callable, Generator, List, Optional, Union
 
 from rich import print  # Import rich.print for better console output
 from rich.text import Text
@@ -43,15 +45,12 @@ from SManga.core.processor import LastChapterManager, TrashManager
 class Manga(LastChapter):
     """Represents a manga entry with a site, name, and last chapter link."""
 
-    id: str = field(
-        default_factory=lambda: str(uuid.uuid4()), metadata={"exclude": True}
-    )
-    _name_highlight: Optional[Text] = field(default=None, metadata={"exclude": True})
-
     def __post_init__(self):
+        self.id: str = field(default_factory=lambda: str(uuid.uuid4()), metadata={"exclude": True})
+        self._name_highlight: Optional[Text] = field(default=None, metadata={"exclude": True})
         self.name_lower = self.name.lower()
 
-    def __eq__(self, other):
+    def __eq__(self, other: Any):
         if isinstance(other, Manga):
             return self.id == other.id
         return super().__eq__(other)
@@ -70,7 +69,7 @@ class Manga(LastChapter):
         self._name_highlight = text_highlight
 
     @classmethod
-    def load_items_from_json(cls, manga: List[Dict]) -> List["Manga"]:
+    def load_items_from_json(cls, manga: list[dict[str, str]]) -> list["Manga"]:
         """
         Load manga items from JSON data.
         Args:
@@ -79,7 +78,7 @@ class Manga(LastChapter):
         Returns:
             A list of Manga instances.
         """
-        return [cls(**item) for item in manga] if manga else []
+        return [cls(**item) for item in manga]
 
     def formatted_text(self) -> str:
         """Return formatted text for display."""
@@ -109,9 +108,7 @@ class Manga(LastChapter):
         return ListItem(Label(text))
 
 
-def create_manga_list_items(
-    mangas: List[Manga], highlight_name: bool = False
-) -> Generator[ListItem, None, None]:
+def create_manga_list_items(mangas: list[Manga], highlight_name: bool = False) -> Generator[ListItem, None, None]:
     """
     Convert a list of manga objects into a tuple of ListItem widgets.
 
@@ -132,6 +129,7 @@ class SearchInput(Input):
     BINDINGS = [
         Binding("escape", "back", "Back"),
     ]
+    app: MangaBrowser
 
     search_term = reactive("")
     prev_search_term = reactive("")
@@ -141,11 +139,7 @@ class SearchInput(Input):
         """Filter and highlight manga items based on the query."""
         manga_list = self.app.query_one("#manga-list", MangaList)
         query = self.search_term
-        target_list = (
-            self.app.query_one("#trash-list", TrashList)
-            if manga_list.has_class("hidden")
-            else manga_list
-        )
+        target_list = self.app.query_one("#trash-list", TrashList) if manga_list.has_class("hidden") else manga_list
 
         # If the query is empty, reset filtered list and return early
         if not query:
@@ -155,19 +149,11 @@ class SearchInput(Input):
             return
 
         # Determine whether to search in the full list or the filtered list
-        search_in = (
-            target_list.filtered_manga
-            if query > self.prev_search_term
-            else target_list.manga
-        )
+        search_in = target_list.filtered_manga if query > self.prev_search_term else target_list.manga
         self.prev_search_term = query  # Update the previous search term
 
         # Filter and highlight items
-        target_list.filtered_manga = [
-            item
-            for item in search_in
-            if await self._highlight_and_match(item, query, style)
-        ]
+        target_list.filtered_manga = [item for item in search_in if await self._highlight_and_match(item, query, style)]
         await target_list.update_manga_list(use_highlight=True)
 
         len_filtered = len(target_list.filtered_manga)
@@ -177,7 +163,7 @@ class SearchInput(Input):
             else f"Nothing matched • {len(target_list.manga) - len_filtered} filtered"
         )
 
-    async def _highlight_and_match(self, item, query, style):
+    async def _highlight_and_match(self, item: Manga, query: str, style: str):
         """Helper function to check if the item matches the query and highlight it."""
         highlighted_text = Text(item.name)
         prev_index = -1
@@ -214,7 +200,7 @@ class SearchInput(Input):
 # -----------------------------------------------------------------------------
 # Manga Form Edit
 # -----------------------------------------------------------------------------
-class EditMangaForm(Screen):
+class EditMangaForm(Screen[Manga | None]):
     AUTO_FOCUS = "#name"
 
     BINDINGS = [
@@ -254,7 +240,7 @@ class EditMangaForm(Screen):
             )
             yield Label("Site")
             yield Input(
-                placeholder="Site",
+                placeholder=f"Site ({self.manga.site})",
                 value=self.manga.site,
                 id="site",
                 validators=[self.RequiredValidator("Source is required!")],
@@ -311,7 +297,7 @@ class EditMangaForm(Screen):
     @on(Button.Pressed, "#cancel-button")
     def on_cancel(self) -> None:
         """Handle cancel button press."""
-        self.dismiss(False)
+        self.dismiss(None)
 
     @on(Input.Submitted, "#name, #site, #last_chapter, #file_name")
     def on_input_submitted(self) -> None:
@@ -319,16 +305,14 @@ class EditMangaForm(Screen):
         self.focus_next()
 
     def action_back(self) -> None:
-        self.dismiss(False)
+        self.dismiss(None)
 
     def _validate_inputs(self) -> bool:
         """Validate all input fields."""
         is_valid = True
         for field_id in self.fields:
             input_field: Input = self.query_one(field_id, Input)
-            validation_result: Optional[ValidationResult] = input_field.validate(
-                input_field.value
-            )
+            validation_result: Optional[ValidationResult] = input_field.validate(input_field.value)
 
             if validation_result and not validation_result.is_valid:
                 is_valid = False
@@ -384,7 +368,7 @@ class EditMangaForm(Screen):
                 return self.failure(self.error_message)
             return self.success()  # Return success if valid
 
-    def generate_filename_variations(self) -> List[str]:
+    def generate_filename_variations(self) -> list[str]:
         if not self.manga.name:
             return []
 
@@ -426,6 +410,7 @@ class BaseList(ListView):
         Binding("G", "scroll_end", "Page Down", show=False),
     ]
 
+    app: MangaBrowser
     sort_by_site: reactive[bool] = reactive(False)
 
     def __init__(
@@ -451,7 +436,7 @@ class BaseList(ListView):
             disabled=disabled,
         )
 
-    def get_manager(self):
+    def get_manager(self) -> Any:
         """Override this method to provide the appropriate data manager."""
         raise NotImplementedError
 
@@ -459,38 +444,23 @@ class BaseList(ListView):
         """Handle empty list scenario."""
         if not self.filtered_manga:
             self.notify(f"No manga to {action}!", severity="warning")
-            return True
-        return False
-
-    def _handle_no_selection(self) -> bool:
-        """Handle no selection scenario."""
-        if self.index is None:
-            self.notify(
-                "No manga selected. Please select a manga first.", severity="error"
-            )
-            return True
-        return False
+            return False
+        return True
 
     @work(exclusive=True, name="Sort Manga")
     async def action_toggle_sort(self) -> None:
         """Toggle sorting between manga name and site."""
         if self._handle_empty_list("sort"):
-            return
+            self.sort_by_site = not self.sort_by_site
+            self.filtered_manga.sort(key=lambda item: item.site if self.sort_by_site else item.name)
+            await self.update_manga_list()
 
-        self.sort_by_site = not self.sort_by_site
-        self.filtered_manga.sort(
-            key=lambda item: item.site if self.sort_by_site else item.name
-        )
-        await self.update_manga_list()
+            self.notify(f"Sorted by {'site' if self.sort_by_site else 'name'}", timeout=2)
 
-        self.notify(f"Sorted by {'site' if self.sort_by_site else 'name'}", timeout=2)
-
-    async def update_manga_list(
-        self, use_highlight: bool = False, mangas: Optional[List[Manga]] = None
-    ) -> None:
+    async def update_manga_list(self, use_highlight: bool = False, mangas: Optional[List[Manga]] = None) -> None:
         """Update the manga list widget with the sorted items."""
         mangas = mangas or self.filtered_manga
-        selected_index = self.index if self.index is not None else 0
+        selected_index = self.index if self.index else 0
 
         async with self.batch():
             await self.clear()
@@ -499,22 +469,18 @@ class BaseList(ListView):
 
     def action_open_manga(self):
         """Open Manga chapter URL in browser"""
-        if self._handle_empty_list("open") or self._handle_no_selection():
-            return
-
-        manga = self.filtered_manga[self.index]
-        self.app.open_url(manga.last_chapter)
-        self.notify(f"The URL for '{manga.name}' has been opened in your browser.")
+        if self._handle_empty_list("open"):
+            manga = self.filtered_manga[self.index]
+            self.app.open_url(manga.last_chapter)
+            self.notify(f"The URL for '{manga.name}' has been opened in your browser.")
 
     def action_toggle_search(self) -> None:
         """Toggle the visibility of the search input."""
         if self._handle_empty_list("search"):
-            return
-
-        search_input = self.app.query_one("#search-input", SearchInput)
-        search_input.toggle_class("hidden")
-        search_input.value = search_input.search_term
-        (self if search_input.has_class("hidden") else search_input).focus()
+            search_input = self.app.query_one("#search-input", SearchInput)
+            search_input.toggle_class("hidden")
+            search_input.value = search_input.search_term
+            (self if search_input.has_class("hidden") else search_input).focus()
 
     def update_message(self, message: str):
         """Update the message displayed in the UI."""
@@ -525,7 +491,7 @@ class BaseList(ListView):
         self,
         action: str,
         target_list: Optional["BaseList"],
-        manager_action: Callable,
+        manager_action: Callable[[Manga], None],
         success_message: str,
         target_list_update_message: str,
     ) -> None:
@@ -538,52 +504,40 @@ class BaseList(ListView):
         :param success_message: The notification message to show on success.
         :param target_list_update_message: The message to update in the target list.
         """
-        if self._handle_empty_list(action) or self._handle_no_selection():
-            return
+        if self._handle_empty_list(action):
+            manga = self.filtered_manga[self.index]
+            manager_action(manga)  # Call the manager method (e.g., delete_entry, restore_entry)
 
-        manga = self.filtered_manga[self.index]
-        manager_action(
-            manga
-        )  # Call the manager method (e.g., delete_entry, restore_entry)
+            async with self.batch():
+                self.manga.pop(self.manga.index(manga))
+                self.filtered_manga.pop(self.index)
+                await self.pop(self.index)
+                self.update_message(
+                    f"{len(self.filtered_manga)} Manga" if self.filtered_manga else f"No {target_list_update_message}"
+                )
+                self.notify(f"'{manga.name}' {success_message}", timeout=2)
 
-        async with self.batch():
-            self.manga.pop(self.manga.index(manga))
-            self.filtered_manga.pop(self.index)
-            await self.pop(self.index)
-            self.update_message(
-                f"{len(self.filtered_manga)} Manga"
-                if self.filtered_manga
-                else f"No {target_list_update_message}"
-            )
-            self.notify(f"'{manga.name}' {success_message}", timeout=2)
-
-        if target_list is not None:
-            target_list.append(manga.list_item())
-            target_list.manga.append(manga)
-            target_list.filtered_manga.append(manga)
+            if target_list is not None:
+                target_list.append(manga.list_item())
+                target_list.manga.append(manga)
+                target_list.filtered_manga.append(manga)
 
     @work(exclusive=True, name="Open Edit Screen")
     async def action_edit(self):
-        if self._handle_empty_list("edit") or self._handle_no_selection():
-            return
-
-        index = self.index
-        manga = self.filtered_manga[index]
-        updated_manga = await self.app.push_screen(
-            EditMangaForm(manga, self.manager), wait_for_dismiss=True
-        )
-        if updated_manga:
-            self.manga[self.manga.index(manga)] = updated_manga
-            self.filtered_manga[index] = updated_manga
-            try:
-                async with self.batch():
-                    self.pop(index)
-                    await self.insert(index, [updated_manga.list_item(True)])
-                    self.index = index
-            except ValueError:
-                self.notify(
-                    "The manga could not be found in the list.", severity="error"
-                )
+        if self._handle_empty_list("edit"):
+            index = self.index
+            manga = self.filtered_manga[index]
+            updated_manga = await self.app.push_screen_wait(EditMangaForm(manga, self.manager))
+            if updated_manga:
+                self.manga[self.manga.index(manga)] = updated_manga
+                self.filtered_manga[index] = updated_manga
+                try:
+                    async with self.batch():
+                        self.pop(index)
+                        await self.insert(index, [updated_manga.list_item(True)])
+                        self.index = index
+                except ValueError:
+                    self.notify("The manga could not be found in the list.", severity="error")
 
     def action_cursor_home(self) -> None:
         """Move cursor to the first item."""
@@ -604,6 +558,7 @@ class MangaList(BaseList):
         Binding("d", "delete", "Delete"),
         Binding("t", "open_trash", "Trash"),
     ]
+    app: MangaBrowser
 
     def get_manager(self):
         return LastChapterManager()
@@ -615,9 +570,7 @@ class MangaList(BaseList):
             self.add_class("hidden")
             trash_list.remove_class("hidden")
             self.update_message(
-                f"{len(trash_list.filtered_manga)} Manga"
-                if trash_list.filtered_manga
-                else "No Manga in Trash"
+                f"{len(trash_list.filtered_manga)} Manga" if trash_list.filtered_manga else "No Manga in Trash"
             )
 
     def action_delete(self) -> None:
@@ -642,6 +595,7 @@ class TrashList(BaseList):
         Binding("p", "purge", "Purge"),
         Binding("escape", "back", "Back"),
     ]
+    app: MangaBrowser
 
     def get_manager(self):
         return TrashManager()
@@ -652,9 +606,7 @@ class TrashList(BaseList):
             manga_list.remove_class("hidden")
             self.add_class("hidden")
             self.update_message(
-                f"{len(manga_list.filtered_manga)} Manga"
-                if manga_list.filtered_manga
-                else "No Manga available."
+                f"{len(manga_list.filtered_manga)} Manga" if manga_list.filtered_manga else "No Manga available."
             )
 
     def action_restore_entry(self) -> None:
@@ -681,7 +633,7 @@ class TrashList(BaseList):
 # -----------------------------------------------------------------------------
 # Manga Browser Application
 # -----------------------------------------------------------------------------
-class MangaBrowser(App):
+class MangaBrowser(App[LastChapter | None]):
     """Textual application for browsing fetched manga entry."""
 
     CSS_PATH = "style.tcss"
