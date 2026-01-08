@@ -1,10 +1,16 @@
-from typing import Generator, List, Optional, Union
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import TYPE_CHECKING
 
 import scrapy
 from scrapy.http.response import Response
 from scrapy.selector.unified import Selector, SelectorList
 
 from SManga.items import ChapterItem, MangaDetails, SMangaItem
+
+if TYPE_CHECKING:
+    from SManga.core.scraper import SManga
 
 
 class BaseSpider(scrapy.Spider):
@@ -22,6 +28,8 @@ class BaseSpider(scrapy.Spider):
     name: str = ""
     base_url: str = ""
     language: str = ""
+    url: str
+    smanga: SManga
 
     scraped_details: bool = True
     """
@@ -29,16 +37,15 @@ class BaseSpider(scrapy.Spider):
     (set to False after initial scraping).
     """
 
-    def start_requests(self) -> Generator[scrapy.Request, None, None]:
+    async def start(self):
         """
         Starts the scraping process by making an initial request to the spider's URL.
         This can be overridden to handle multiple starting points if necessary.
         """
-        yield scrapy.Request(self.url, dont_filter=True)  # pyright: ignore
 
-    def parse(
-        self, response: Response
-    ) -> Generator[scrapy.Request | SMangaItem, None, None]:
+        yield scrapy.Request(self.url, dont_filter=True)
+
+    def parse(self, response: Response) -> Generator[scrapy.Request | SMangaItem, None, None]:
         """
         Handles the parsing logic for scraping the manga. If the manga details
         are not yet scraped, it extracts them first. Otherwise, it scrapes the chapter data.
@@ -62,9 +69,7 @@ class BaseSpider(scrapy.Spider):
         if next_page and next_page.startswith("http"):
             yield response.follow(url=next_page.strip(), callback=self.parse)
 
-    def retry_scraping_with_home_url(
-        self, response: Response, home_url: str
-    ) -> scrapy.Request:
+    def retry_scraping_with_home_url(self, response: Response, home_url: str) -> scrapy.Request:
         """
         Generates a retry request using the home URL to scrape manga details.
 
@@ -115,9 +120,7 @@ class BaseSpider(scrapy.Spider):
         item["document_location"] = response.url
         return item
 
-    def get_details_and_retry(
-        self, response: Response
-    ) -> Generator[scrapy.Request, None, None]:
+    def get_details_and_retry(self, response: Response) -> Generator[scrapy.Request, None, None]:
         """
         Extracts the manga details (name and cover) from the home page and retries scraping
         the original page.
@@ -131,10 +134,10 @@ class BaseSpider(scrapy.Spider):
         item = MangaDetails()
 
         item["source"] = self.name
-        item["manganame"] = self.extract_manga_name(response)
+        item["title"] = self.extract_manga_name(response)
         item["cover"] = self.extract_cover(response)
         item["description"] = self.extract_description(response)
-        item["genre"] = self.extract_genre(response)
+        item["genres"] = self.extract_genres(response)
         item["author"] = self.extract_author(response)
         item["artist"] = self.extract_artist(response)
 
@@ -151,123 +154,121 @@ class BaseSpider(scrapy.Spider):
 
     # Details Data
 
-    def extract_manga_name(self, response: Response) -> Optional[str]:
+    def extract_manga_name(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's name from the home page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The name of the manga.
+            str|None: The name of the manga.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_cover(self, response: Response) -> Optional[str]:
+    def extract_cover(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's cover image from the home page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The URL of the manga's cover image.
+            str|None: The URL of the manga's cover image.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_description(self, response: Response) -> Optional[str]:
+    def extract_description(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's description from the home page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The description of the manga.
+            str|None: The description of the manga.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_genre(self, response: Response) -> List[str]:
+    def extract_genres(self, response: Response) -> list[str]:
         """
         Abstract method for extracting the manga's genre from the home page.
         Must be implemented by the child class.
 
         Returns:
-            List[str]: The genres of the manga.
+            list[str]: The genres of the manga.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_author(self, response: Response) -> Optional[str]:
+    def extract_author(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's author from the home page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The name of the manga's author.
+            str|None: The name of the manga's author.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_artist(self, response: Response) -> Optional[str]:
+    def extract_artist(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's artist from the home page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The name of the manga's artist.
+            str|None: The name of the manga's artist.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
     # URLs
 
-    def extract_home_url(self, response: Response) -> Optional[str]:
+    def extract_home_url(self, response: Response) -> str | None:
         """
         Abstract method for extracting the manga's home page URL.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The URL of the manga's home page.
+            str|None: The URL of the manga's home page.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_next_page_url(self, response: Response) -> Optional[str]:
+    def extract_next_page_url(self, response: Response) -> str | None:
         """
         Abstract method for extracting the next chapter's URL from the current page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The URL of the next chapter page.
+            str|None: The URL of the next chapter page.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
     # Chapter Data
 
-    def parse_chapter_image(self, response: Response) -> List[str]:
+    def parse_chapter_image(self, response: Response) -> list[str]:
         """
         Abstract method for extracting images from the chapter page.
         Must be implemented by the child class.
 
         Returns:
-            List[str]: A list of image URLs from the chapter.
+            list[str]: A list of image URLs from the chapter.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
-    def extract_title(self, response: Response) -> Optional[str]:
+    def extract_title(self, response: Response) -> str | None:
         """
         Abstract method for extracting the chapter's title from the page.
         Must be implemented by the child class.
 
         Returns:
-            Optional[str]: The chapter title.
+            str|None: The chapter title.
         """
         raise NotImplementedError("This method should be overridden in the child class")
 
     # Utility Methods
 
-    def image_from_element(
-        self, element: Optional[Union[Selector, SelectorList]]
-    ) -> Optional[str]:
+    def image_from_element(self, element: Selector | SelectorList | None) -> str | None:
         """
         Extracts the image URL from an HTML element using multiple possible attributes.
 
         Args:
-            element (Optional[Union[Selector, SelectorList]]): The Scrapy Selector object representing the HTML element.
+            element (optional, Selector, SelectorList): The Scrapy Selector object representing the HTML element.
 
         Returns:
-            Optional[str]: The extracted image URL, or None if no valid URL is found.
+            str|None: The extracted image URL, or None if no valid URL is found.
         """
         if not element:
             return None
@@ -287,20 +288,20 @@ class BaseSpider(scrapy.Spider):
 
     def clean_text(
         self,
-        text: Optional[Union[Selector, List[Selector]]],
+        text: Selector | list[Selector] | None,
         include_all: bool = False,
-        separator: Optional[str] = "\n",
-    ) -> Optional[Union[str, List[str]]]:
+        separator: str | None = "\n",
+    ) -> str | list[str] | None:
         """
         Cleans the provided text.
 
         Args:
-            text (Optional[Union[Selector, list[Selector]]]): The Scrapy Selector or list of Selectors.
+            text (Selector|list[Selector]|None): The Scrapy Selector or list of Selectors.
             include_all (bool): Return all text items if True.
-            separator (Optional[str]): Separator for joining text items.
+            separator (str|None): Separator for joining text items.
 
         Returns:
-            Optional[Union[str, List[str]]]: Cleaned text or list of texts.
+            str | list[str] | None: Cleaned text or list of texts.
         """
         if text is None:
             return None
@@ -315,9 +316,7 @@ class BaseSpider(scrapy.Spider):
 
         if include_all:
             if separator:
-                return separator.join(
-                    (item.xpath("string()").get() or "").strip() for item in text
-                ).strip()
+                return separator.join((item.xpath("string()").get() or "").strip() for item in text).strip()
             return [
                 (item.xpath("string()").get() or "").strip()
                 for item in text
